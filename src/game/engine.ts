@@ -65,6 +65,7 @@ export class BazaarGameEngine {
   private animTime = 0;
   private goalFlash = 0;
   private nextId = 1;
+  private statusBeforePause: 'ready' | 'playing' = 'playing';
 
   private onHudChange: (snapshot: HudSnapshot) => void;
   private lastHudSignature = '';
@@ -101,6 +102,7 @@ export class BazaarGameEngine {
     this.thievesStopped = 0;
     this.coinsEarned = 0;
     this.hoverTile = null;
+    this.statusBeforePause = 'playing';
     this.emitHud(true);
   }
 
@@ -122,13 +124,15 @@ export class BazaarGameEngine {
       hasFiredManually: this.hasFiredManually,
       thievesStopped: this.thievesStopped,
       coinsEarned: this.coinsEarned,
+      shopCount: this.shops.length,
+      hasUpgradableShop: this.shops.some((s) => s.level < 3),
     };
   }
 
   private emitHud(force = false) {
     const snap = this.getHudSnapshot();
     const countdownDisplay = snap.nextWaveCountdown !== null ? Math.ceil(snap.nextWaveCountdown) : -1;
-    const sig = `${snap.coins}|${snap.lives}|${snap.wave}|${snap.enemiesRemaining}|${snap.waveActive}|${countdownDisplay}|${snap.isInitialCountdown}|${snap.status}|${snap.speedMultiplier}|${snap.selectedShopToBuild}|${snap.selectedPlacedShopId}|${snap.inspectedShopId}|${snap.hasFiredManually}|${snap.thievesStopped}|${snap.coinsEarned}`;
+    const sig = `${snap.coins}|${snap.lives}|${snap.wave}|${snap.enemiesRemaining}|${snap.waveActive}|${countdownDisplay}|${snap.isInitialCountdown}|${snap.status}|${snap.speedMultiplier}|${snap.selectedShopToBuild}|${snap.selectedPlacedShopId}|${snap.inspectedShopId}|${snap.hasFiredManually}|${snap.thievesStopped}|${snap.coinsEarned}|${snap.shopCount}|${snap.hasUpgradableShop}`;
     if (force || sig !== this.lastHudSignature) {
       this.lastHudSignature = sig;
       this.onHudChange(snap);
@@ -141,7 +145,7 @@ export class BazaarGameEngine {
 
   public selectShopToBuild(type: ShopType | null) {
     soundEngine.unlock();
-    if (this.status === 'won' || this.status === 'lost') return;
+    if (this.status === 'paused' || this.status === 'won' || this.status === 'lost') return;
     if (type && this.coins < SHOP_SPECS[type].cost) return;
     this.selectedShopToBuild = this.selectedShopToBuild === type ? null : type;
     if (this.selectedShopToBuild) {
@@ -152,6 +156,7 @@ export class BazaarGameEngine {
   }
 
   public selectPlacedShop(id: string | null) {
+    if (this.status === 'paused' || this.status === 'won' || this.status === 'lost') return;
     this.selectedPlacedShopId = id;
     this.inspectedShopId = id;
     if (id) {
@@ -191,17 +196,28 @@ export class BazaarGameEngine {
     }
   }
 
+  public pauseGame(onlyIfPlaying = false) {
+    if (this.status === 'won' || this.status === 'lost' || this.status === 'paused') return;
+    if (onlyIfPlaying && this.status !== 'playing') return;
+    this.statusBeforePause = this.status === 'ready' ? 'ready' : 'playing';
+    this.status = 'paused';
+    this.emitHud();
+  }
+
+  public resumeGame() {
+    soundEngine.unlock();
+    if (this.status !== 'paused') return;
+    this.status = this.statusBeforePause;
+    this.emitHud();
+  }
+
   public togglePause() {
     soundEngine.unlock();
-    if (this.status === 'playing') {
-      this.status = 'paused';
-    } else if (this.status === 'paused') {
-      this.status = 'playing';
-    } else if (this.status === 'ready') {
-      // Allow pausing only when playing; ready becomes playing on Start Wave
-      return;
+    if (this.status === 'paused') {
+      this.resumeGame();
+    } else if (this.status === 'playing' || this.status === 'ready') {
+      this.pauseGame(false);
     }
-    this.emitHud();
   }
 
   public toggleSpeed() {
@@ -263,7 +279,7 @@ export class BazaarGameEngine {
 
   public handleWorldClick(worldX: number, worldY: number): boolean {
     soundEngine.unlock();
-    if (this.status === 'won' || this.status === 'lost') return false;
+    if (this.status === 'paused' || this.status === 'won' || this.status === 'lost') return false;
 
     const col = Math.floor(worldX / TILE_SIZE);
     const row = Math.floor(worldY / TILE_SIZE);
@@ -417,6 +433,7 @@ export class BazaarGameEngine {
 
   public upgradeSelectedShop(): boolean {
     soundEngine.unlock();
+    if (this.status === 'paused' || this.status === 'won' || this.status === 'lost') return false;
     const id = this.inspectedShopId || this.selectedPlacedShopId;
     if (!id) return false;
     const shop = this.shops.find((s) => s.id === id);
@@ -438,6 +455,7 @@ export class BazaarGameEngine {
 
   public sellSelectedShop(): boolean {
     soundEngine.unlock();
+    if (this.status === 'paused' || this.status === 'won' || this.status === 'lost') return false;
     const id = this.inspectedShopId || this.selectedPlacedShopId;
     if (!id) return false;
     const idx = this.shops.findIndex((s) => s.id === id);
@@ -457,15 +475,15 @@ export class BazaarGameEngine {
   }
 
   public update(rawDt: number) {
+    if (this.status === 'paused' || this.status === 'won' || this.status === 'lost') {
+      return;
+    }
+
     const clampedRaw = Math.min(rawDt, 0.05);
     this.animTime += clampedRaw;
 
     if (this.goalFlash > 0) {
       this.goalFlash = Math.max(0, this.goalFlash - clampedRaw * 3);
-    }
-
-    if (this.status === 'paused' || this.status === 'won' || this.status === 'lost') {
-      return;
     }
 
     const dt = clampedRaw * this.speedMultiplier;

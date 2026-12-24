@@ -6,7 +6,7 @@ export const TILE_SIZE = 80;
 export const GRID_COLS = 16;
 export const GRID_ROWS = 9;
 
-export const INITIAL_COINS = 250;
+export const INITIAL_COINS = 350;
 export const INITIAL_LIVES = 20;
 
 export const SHOP_SPECS: Record<ShopType, ShopSpec> = {
@@ -15,15 +15,15 @@ export const SHOP_SPECS: Record<ShopType, ShopSpec> = {
     name: 'Chai Stall',
     shortHint: 'Fast shot',
     cost: 50,
-    upgradeCosts: [45, 75],
+    upgradeCosts: [75, 125],
     awningPrimary: '#0D9488',
     awningSecondary: '#FDE68A',
     accentColor: '#14B8A6',
     signText: 'CHAI',
     levels: [
       { damage: 25, range: 165, fireInterval: 0.25, slowFactor: 0.78, slowDuration: 1.0 },
-      { damage: 38, range: 190, fireInterval: 0.25, slowFactor: 0.76, slowDuration: 1.0 },
-      { damage: 56, range: 220, fireInterval: 0.25, slowFactor: 0.74, slowDuration: 1.0 },
+      { damage: 40, range: 190, fireInterval: 0.25, slowFactor: 0.76, slowDuration: 1.0 },
+      { damage: 56, range: 220, fireInterval: 0.18, slowFactor: 0.74, slowDuration: 1.0 },
     ],
   },
   mirchi: {
@@ -31,7 +31,7 @@ export const SHOP_SPECS: Record<ShopType, ShopSpec> = {
     name: 'Mirchi Shop',
     shortHint: 'Area slow',
     cost: 80,
-    upgradeCosts: [70, 110],
+    upgradeCosts: [120, 200],
     awningPrimary: '#DC2626',
     awningSecondary: '#FEF08A',
     accentColor: '#EF4444',
@@ -39,7 +39,7 @@ export const SHOP_SPECS: Record<ShopType, ShopSpec> = {
     levels: [
       { damage: 20, range: 155, fireInterval: 0.6, splashRadius: 74, slowFactor: 0.6, slowDuration: 2.5 },
       { damage: 32, range: 180, fireInterval: 0.6, splashRadius: 90, slowFactor: 0.52, slowDuration: 2.9 },
-      { damage: 48, range: 205, fireInterval: 0.6, splashRadius: 108, slowFactor: 0.44, slowDuration: 3.3 },
+      { damage: 48, range: 205, fireInterval: 0.42, splashRadius: 108, slowFactor: 0.44, slowDuration: 3.3 },
     ],
   },
   lohar: {
@@ -47,15 +47,15 @@ export const SHOP_SPECS: Record<ShopType, ShopSpec> = {
     name: 'Lohar Blacksmith',
     shortHint: 'Heavy hit',
     cost: 120,
-    upgradeCosts: [100, 160],
+    upgradeCosts: [180, 300],
     awningPrimary: '#334155',
     awningSecondary: '#EA580C',
     accentColor: '#F97316',
     signText: 'LOHAR',
     levels: [
       { damage: 90, range: 190, fireInterval: 1.2 },
-      { damage: 145, range: 220, fireInterval: 1.2 },
-      { damage: 230, range: 250, fireInterval: 1.2 },
+      { damage: 144, range: 220, fireInterval: 1.2 },
+      { damage: 225, range: 250, fireInterval: 0.85 },
     ],
   },
   mithaas: {
@@ -63,7 +63,7 @@ export const SHOP_SPECS: Record<ShopType, ShopSpec> = {
     name: 'Mithaas Shop',
     shortHint: 'Area splash',
     cost: 150,
-    upgradeCosts: [125, 190],
+    upgradeCosts: [225, 375],
     awningPrimary: '#7E22CE',
     awningSecondary: '#F472B6',
     accentColor: '#EC4899',
@@ -71,7 +71,7 @@ export const SHOP_SPECS: Record<ShopType, ShopSpec> = {
     levels: [
       { damage: 46, range: 175, fireInterval: 0.9, splashRadius: 96 },
       { damage: 74, range: 200, fireInterval: 0.9, splashRadius: 114 },
-      { damage: 115, range: 230, fireInterval: 0.9, splashRadius: 134 },
+      { damage: 115, range: 230, fireInterval: 0.62, splashRadius: 134 },
     ],
   },
 };

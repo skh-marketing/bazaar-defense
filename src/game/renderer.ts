@@ -643,7 +643,7 @@ export function renderGameFrame(params: RenderParams) {
       const bw = 52;
       const bh = 7;
       const bx = shop.x - bw / 2;
-      const by = shop.y - (shop.level === 3 ? 62 : shop.level === 2 ? 55 : 50);
+      const by = shop.y - (shop.level === 3 ? 68 : shop.level === 2 ? 58 : 50);
 
       ctx.save();
       ctx.fillStyle = 'rgba(24, 12, 4, 0.9)';
@@ -1005,24 +1005,14 @@ function drawShopEntity(ctx: CanvasRenderingContext2D, shop: PlacedShop, time: n
   ctx.lineWidth = lv >= 2 ? 2 : 1.4;
   ctx.strokeRect(startX, -awningH / 2, awningW, awningH);
 
-  // Level 2 & 3 roof ornaments
+  // Level 2 & 3 star badges above awning so strong shops stand out clearly
   if (lv === 2) {
-    drawStar(ctx, 0, -awningH / 2 - 6, 5, 5.5, 2.5, '#FBBF24');
+    drawStar(ctx, -9, -awningH / 2 - 7, 5, 6.2, 2.8, '#FACC15');
+    drawStar(ctx, 9, -awningH / 2 - 7, 5, 6.2, 2.8, '#FACC15');
   } else if (lv === 3) {
-    // Ornate golden finial dome (kalash)
-    ctx.fillStyle = '#F59E0B';
-    ctx.beginPath();
-    ctx.arc(0, -awningH / 2 - 4, 7, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#FDE047';
-    ctx.beginPath();
-    ctx.moveTo(0, -awningH / 2 - 16);
-    ctx.lineTo(3.5, -awningH / 2 - 8);
-    ctx.lineTo(-3.5, -awningH / 2 - 8);
-    ctx.closePath();
-    ctx.fill();
-    drawStar(ctx, -18, -awningH / 2 - 5, 5, 4.5, 2, '#FDE047');
-    drawStar(ctx, 18, -awningH / 2 - 5, 5, 4.5, 2, '#FDE047');
+    drawStar(ctx, -16, -awningH / 2 - 6, 5, 5.8, 2.6, '#FACC15');
+    drawStar(ctx, 0, -awningH / 2 - 12, 5, 7.2, 3.2, '#FDE047');
+    drawStar(ctx, 16, -awningH / 2 - 6, 5, 5.8, 2.6, '#FACC15');
   }
 
   ctx.restore();

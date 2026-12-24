@@ -4,7 +4,6 @@ import {
   Coins,
   FastForward,
   Heart,
-  Pause,
   Play,
   RotateCcw,
   Shield,
@@ -76,6 +75,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<BazaarGameEngine | null>(null);
   const touchDraggingRef = useRef(false);
+  const upgradePopoverRef = useRef<HTMLDivElement | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>({
     coins: INITIAL_COINS,
@@ -94,6 +94,8 @@ export default function App() {
     hasFiredManually: false,
     thievesStopped: 0,
     coinsEarned: 0,
+    shopCount: 0,
+    hasUpgradableShop: false,
   });
 
   const [showStartScreen, setShowStartScreen] = useState(true);
@@ -141,6 +143,26 @@ export default function App() {
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  // Auto-pause when player switches tab, app, or receives a call
+  useEffect(() => {
+    const handleAutoPause = () => {
+      engineRef.current?.pauseGame(true);
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        handleAutoPause();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleAutoPause);
+    window.addEventListener('pagehide', handleAutoPause);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleAutoPause);
+      window.removeEventListener('pagehide', handleAutoPause);
+    };
   }, []);
 
   // Desktop Spacebar shortcut fires best ready shop at nearest enemy in range
@@ -215,7 +237,7 @@ export default function App() {
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       soundEngine.unlock();
       const engine = engineRef.current;
-      if (!engine) return;
+      if (!engine || engine.status === 'paused') return;
       const pt = getWorldFromPointer(e);
       if (!pt) return;
 
@@ -237,7 +259,7 @@ export default function App() {
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       const engine = engineRef.current;
-      if (!engine) return;
+      if (!engine || engine.status === 'paused') return;
       const pt = getWorldFromPointer(e);
       engine.setHoverTile(pt ? { col: pt.col, row: pt.row } : null);
     },
@@ -247,7 +269,7 @@ export default function App() {
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       const engine = engineRef.current;
-      if (!engine) return;
+      if (!engine || engine.status === 'paused') return;
       if (e.pointerType === 'touch' && touchDraggingRef.current) {
         touchDraggingRef.current = false;
         const pt = getWorldFromPointer(e);
@@ -282,6 +304,7 @@ export default function App() {
 
   const handlePlayAgain = () => {
     engineRef.current?.reset();
+    setShowStartScreen(false);
     setShowHelp(false);
   };
 
@@ -289,6 +312,24 @@ export default function App() {
     if (!hud.inspectedShopId || !engineRef.current) return null;
     return engineRef.current.shops.find((s) => s.id === hud.inspectedShopId) ?? null;
   }, [hud.inspectedShopId, hud.coins, hud.wave]);
+
+  // Close upgrade box when player taps anywhere outside it (game keeps running)
+  useEffect(() => {
+    if (!hud.inspectedShopId) return;
+    const onOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (upgradePopoverRef.current && target && upgradePopoverRef.current.contains(target)) {
+        return;
+      }
+      // Canvas clicks already handle toggling/closing/firing inside engine.handleWorldClick
+      if (canvasRef.current && target === canvasRef.current) {
+        return;
+      }
+      engineRef.current?.closeShopInspector();
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown);
+  }, [hud.inspectedShopId]);
 
   // Compute safe popover position relative to canvasSize
   const popoverStyle = useMemo(() => {
@@ -322,6 +363,21 @@ export default function App() {
               <span>{hud.lives}</span>
             </div>
 
+            <button
+              type="button"
+              onClick={() => engineRef.current?.togglePause()}
+              disabled={showStartScreen || hud.status === 'won' || hud.status === 'lost'}
+              aria-label={hud.status === 'paused' ? 'Resume game' : 'Pause game'}
+              title={hud.status === 'paused' ? 'Resume' : 'Pause'}
+              className={`h-8 px-2.5 rounded-lg border flex items-center justify-center text-xs font-black tracking-widest leading-none transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ${
+                hud.status === 'paused'
+                  ? 'bg-amber-400 border-amber-200 text-amber-950'
+                  : 'bg-[#422717] border-amber-500/50 text-amber-100 hover:bg-[#52311E]'
+              }`}
+            >
+              II
+            </button>
+
             <div className="flex items-center gap-1.5 text-teal-200 whitespace-nowrap" title="Wave">
               <Shield className="w-4 h-4 text-teal-400 shrink-0" />
               <span>
@@ -345,9 +401,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => engineRef.current?.toggleSpeed()}
+            disabled={hud.status === 'paused'}
             aria-label="Toggle 2x speed"
             title="Toggle 2x speed"
-            className={`h-9 px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+            className={`h-9 px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 transition cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
               hud.speedMultiplier === 2
                 ? 'bg-orange-500 border-orange-300 text-amber-950'
                 : 'bg-[#422717] border-amber-800/50 text-amber-100 hover:bg-[#52311E]'
@@ -355,21 +412,6 @@ export default function App() {
           >
             <FastForward className="w-3.5 h-3.5 shrink-0" />
             <span>{hud.speedMultiplier}x</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => engineRef.current?.togglePause()}
-            disabled={hud.status === 'ready' || hud.status === 'won' || hud.status === 'lost'}
-            aria-label={hud.status === 'paused' ? 'Resume game' : 'Pause game'}
-            title={hud.status === 'paused' ? 'Resume' : 'Pause'}
-            className={`h-9 w-9 rounded-lg border flex items-center justify-center transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              hud.status === 'paused'
-                ? 'bg-amber-400 border-amber-200 text-amber-950'
-                : 'bg-[#422717] border-amber-800/50 text-amber-100 hover:bg-[#52311E]'
-            }`}
-          >
-            {hud.status === 'paused' ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4" />}
           </button>
 
           <button
@@ -547,25 +589,25 @@ export default function App() {
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-            ) : (
-              <>
-                {!hud.hasFiredManually && hud.status === 'playing' && (
-                  <div className="bg-[#2C180D]/90 border border-amber-400/50 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-100 shadow-lg whitespace-nowrap">
-                    Tap a thief to fire
-                  </div>
-                )}
-                {hud.coins >= 150 && hud.status === 'playing' && (
-                  <div className="bg-[#3B1F0E]/94 border border-amber-300/80 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-amber-200 shadow-lg flex items-center gap-1.5 text-center">
-                    <Coins className="w-4 h-4 text-amber-300 shrink-0" />
-                    <span>You have coins! Place another shop near a bend.</span>
-                  </div>
-                )}
-              </>
-            )}
+            ) : !hud.hasFiredManually && hud.status === 'playing' ? (
+              <div className="bg-[#2C180D]/90 border border-amber-400/50 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-100 shadow-lg whitespace-nowrap">
+                Tap a thief to fire
+              </div>
+            ) : hud.status === 'playing' && hud.shopCount < 3 && hud.coins >= 150 ? (
+              <div className="bg-[#3B1F0E]/94 border border-amber-300/80 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-amber-200 shadow-lg flex items-center gap-1.5 text-center">
+                <Coins className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>You have coins! Place another shop near a bend.</span>
+              </div>
+            ) : hud.status === 'playing' && hud.coins > 200 && hud.hasUpgradableShop ? (
+              <div className="bg-[#1D3222]/94 border border-emerald-400/80 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-emerald-200 shadow-lg flex items-center gap-1.5 text-center">
+                <ArrowUpCircle className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>You have coins! Tap a shop to Upgrade it.</span>
+              </div>
+            ) : null}
           </div>
 
           {/* Contextual Upgrade / Sell Popover */}
-          {inspectedShop && popoverStyle && hud.status !== 'won' && hud.status !== 'lost' && (() => {
+          {inspectedShop && popoverStyle && hud.status !== 'paused' && hud.status !== 'won' && hud.status !== 'lost' && (() => {
             const spec = SHOP_SPECS[inspectedShop.type];
             const lvl = inspectedShop.level;
             const currStats = spec.levels[lvl - 1];
@@ -585,8 +627,11 @@ export default function App() {
                 ? Math.round(((nextStats.splashRadius - currStats.splashRadius) / currStats.splashRadius) * 100)
                 : 0;
 
+            const fasterFire = nextStats ? nextStats.fireInterval < currStats.fireInterval : false;
+
             return (
               <div
+                ref={upgradePopoverRef}
                 style={{ left: popoverStyle.left, top: popoverStyle.top, width: popoverStyle.width }}
                 className="absolute z-30 bg-[#2A170C]/96 border border-amber-500/60 rounded-xl p-3 shadow-2xl text-amber-50"
               >
@@ -624,20 +669,23 @@ export default function App() {
                       type="button"
                       disabled={!canAffordUpgrade}
                       onClick={() => engineRef.current?.upgradeSelectedShop()}
-                      className={`w-full py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                      className={`w-full py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition ${
                         canAffordUpgrade
-                          ? 'bg-emerald-500 hover:bg-emerald-400 text-emerald-950'
-                          : 'bg-stone-700/70 text-stone-400 cursor-not-allowed'
+                          ? 'bg-emerald-500 hover:bg-emerald-400 text-emerald-950 cursor-pointer'
+                          : 'bg-stone-700/60 text-stone-300/75 opacity-70 cursor-not-allowed'
                       }`}
                     >
                       <ArrowUpCircle className="w-4 h-4 shrink-0" />
                       <div className="text-left leading-tight">
                         <div>
-                          Upgrade Lv{lvl + 1}: Damage +{dmgPct}%, Range +{rngPct}%
+                          {canAffordUpgrade
+                            ? `Upgrade (${upgradeCost} coins)`
+                            : `Not enough coins`}
                         </div>
                         <div className="text-[10px] font-semibold opacity-85">
-                          Cost: {upgradeCost} coins
-                          {splashPct > 0 ? ` · Splash +${splashPct}%` : ''}
+                          {canAffordUpgrade
+                            ? `Lv${lvl + 1}: Dmg +${dmgPct}%, Rng +${rngPct}%${fasterFire ? ', Faster' : ''}${splashPct > 0 ? `, Splash +${splashPct}%` : ''}`
+                            : `Need ${upgradeCost} coins · Dmg +${dmgPct}%`}
                         </div>
                       </div>
                     </button>
@@ -661,16 +709,29 @@ export default function App() {
 
           {/* PAUSE OVERLAY */}
           {hud.status === 'paused' && (
-            <div className="absolute inset-0 z-30 bg-black/50 backdrop-blur-[2px] flex items-center justify-center">
-              <div className="bg-[#2C180D] border border-amber-500/60 rounded-2xl px-7 py-5 text-center shadow-2xl">
-                <h2 className="text-xl font-bold text-amber-200 mb-3">Game Paused</h2>
-                <button
-                  type="button"
-                  onClick={() => engineRef.current?.togglePause()}
-                  className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold text-sm cursor-pointer transition"
-                >
-                  Resume
-                </button>
+            <div className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+              <div className="bg-[#2C180D] border-2 border-amber-400/70 rounded-2xl px-7 py-5 w-full max-w-[260px] text-center shadow-2xl">
+                <h2 className="text-2xl font-extrabold text-amber-200 mb-4 tracking-tight">
+                  Paused
+                </h2>
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.resumeGame()}
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-amber-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-md"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Resume</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePlayAgain}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#422717] hover:bg-[#56331F] border border-amber-500/50 text-amber-100 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Restart</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -756,17 +817,22 @@ export default function App() {
           const spec = SHOP_SPECS[type];
           const affordable = hud.coins >= spec.cost;
           const isSelected = hud.selectedShopToBuild === type;
+          const isDisabled =
+            !affordable ||
+            hud.status === 'paused' ||
+            hud.status === 'won' ||
+            hud.status === 'lost';
 
           return (
             <button
               key={type}
               type="button"
-              disabled={!affordable || hud.status === 'won' || hud.status === 'lost'}
+              disabled={isDisabled}
               onClick={() => handleSelectShop(type)}
               className={`flex-1 max-w-[240px] h-11 sm:h-[52px] px-1.5 sm:px-3.5 rounded-xl border flex items-center gap-1.5 sm:gap-2.5 transition cursor-pointer min-w-0 ${
-                isSelected
+                isSelected && hud.status !== 'paused'
                   ? 'bg-amber-500/25 border-amber-400 ring-2 ring-amber-400/60 scale-[1.02]'
-                  : affordable && hud.status !== 'won' && hud.status !== 'lost'
+                  : affordable && hud.status !== 'paused' && hud.status !== 'won' && hud.status !== 'lost'
                   ? 'bg-[#422717] hover:bg-[#52311E] border-amber-400/60 shop-affordable-pulse'
                   : 'bg-[#29180E] border-stone-800 opacity-45 grayscale cursor-not-allowed'
               }`}

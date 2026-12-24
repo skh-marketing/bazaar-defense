@@ -155,4 +155,6 @@ export interface HudSnapshot {
   hasFiredManually: boolean;
   thievesStopped: number;
   coinsEarned: number;
+  shopCount: number;
+  hasUpgradableShop: boolean;
 }
